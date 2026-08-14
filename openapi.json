@@ -1,0 +1,315 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "gomem API",
+    "version": "1.0.0",
+    "description": "HTTP API for retaining a requested amount of process memory to test Kubernetes memory limits."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local development server"
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "Health check",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "examples": {
+                  "ok": {
+                    "value": {
+                      "status": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/memory": {
+      "get": {
+        "summary": "Get current retained memory",
+        "operationId": "getMemory",
+        "responses": {
+          "200": {
+            "description": "Current retained allocation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryResponse"
+                },
+                "examples": {
+                  "current": {
+                    "value": {
+                      "allocatedBytes": 67108864
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Replace retained memory allocation",
+        "description": "Replaces the currently retained buffer with a new allocation. Posting a smaller value allows the previous allocation to be released.",
+        "operationId": "setMemory",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocationRequest"
+              },
+              "examples": {
+                "bytes": {
+                  "value": {
+                    "bytes": 104857600
+                  }
+                },
+                "size": {
+                  "value": {
+                    "size": "512Mi"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Allocation replaced successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryResponse"
+                },
+                "examples": {
+                  "updated": {
+                    "value": {
+                      "allocatedBytes": 268435456
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalidJson": {
+                    "value": {
+                      "error": "invalid JSON body"
+                    }
+                  },
+                  "multipleFields": {
+                    "value": {
+                      "error": "provide only one of bytes or size"
+                    }
+                  },
+                  "missingField": {
+                    "value": {
+                      "error": "request must include one of bytes or size"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cpu": {
+      "post": {
+        "summary": "Run a bounded CPU load burst",
+        "description": "Starts CPU-bound work on a single execution thread and waits for completion before responding.",
+        "operationId": "runCpuLoad",
+        "parameters": [
+          {
+            "name": "exponent",
+            "in": "query",
+            "required": true,
+            "description": "Total loop count exponent. The request performs 2^exponent iterations.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 62
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CPU load completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CpuLoadResponse"
+                },
+                "examples": {
+                  "completed": {
+                    "value": {
+                      "exponent": 24,
+                      "totalCycles": 16777216,
+                      "durationMillis": 842
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "missingExponent": {
+                    "value": {
+                      "error": "missing exponent query parameter"
+                    }
+                  },
+                  "unsupportedWorkers": {
+                    "value": {
+                      "error": "workers query parameter is no longer supported"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "MemoryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "allocatedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Number of bytes currently retained in memory by the process."
+          }
+        },
+        "required": [
+          "allocatedBytes"
+        ]
+      },
+      "CpuLoadResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "exponent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 62
+          },
+          "totalCycles": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "durationMillis": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "exponent",
+          "totalCycles",
+          "durationMillis"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "AllocationRequest": {
+        "description": "Provide exactly one field to specify the target allocation size.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AllocationByBytes"
+          },
+          {
+            "$ref": "#/components/schemas/AllocationBySize"
+          }
+        ]
+      },
+      "AllocationByBytes": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Target allocation in bytes."
+          }
+        },
+        "required": [
+          "bytes"
+        ]
+      },
+      "AllocationBySize": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Target allocation using Kubernetes-style binary units such as 512Mi, 128Mi, 1Gi, or 64Ki. The parser also accepts B, KB, KiB, MB, MiB, GB, and GiB.",
+            "pattern": "^[0-9]+\\s*[A-Za-z]*$"
+          }
+        },
+        "required": [
+          "size"
+        ]
+      }
+    }
+  }
+}
